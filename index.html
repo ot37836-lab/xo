@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XO لايف</title>
+<meta name="description" content="العب XO مع صاحبك live من موبايلين">
+<meta name="theme-color" content="#1d3d33">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Lalezar&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful, two friends at a café, short Egyptian lines
+   IDEA: a school chalkboard you and your friend scribble XO on
+   PICTURE: the live board itself, hand-drawn chalk grid, marks drawn stroke by stroke
+   COLOUR and TYPE: slate green board in a wooden frame, chalk white, yellow X, coral O; Lalezar + Cairo
+   LAYOUT: modest title, slate board first, players and controls under it, stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#2a5446,#14291f);--board:light-dark(#1d3d33,#0f2019);--ink:#f3efe4;--dim:#bfd0c5;--x:#ffd45c;--o:#ff8f7d;--line:rgba(243,239,228,.82);--frame:light-dark(#9a6738,#6a4424);--frame2:light-dark(#7b4f29,#4f3219)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.6 "Cairo",system-ui,sans-serif;overflow-x:clip;background:var(--bg);background-image:radial-gradient(circle at 15% 20%,rgba(255,255,255,.07),transparent 38%),radial-gradient(circle at 85% 75%,rgba(255,255,255,.05),transparent 42%)}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1100px;margin-inline:auto}
+header.band{padding-bottom:0}
+h1{font:400 clamp(36px,6vw,52px)/1.05 "Lalezar",system-ui;margin:0;letter-spacing:.5px}
+h1 span{color:var(--x)}
+.sub{margin:6px 0 0;color:var(--dim);font-size:17px}
+.slate{position:relative;background:var(--board);border:14px solid var(--frame);border-bottom-width:18px;border-radius:18px;box-shadow:inset 0 0 50px rgba(0,0,0,.4),inset 0 0 0 2px var(--frame2),0 14px 30px rgba(0,0,0,.28);padding:clamp(12px,3vw,24px)}
+.slate::after{content:"";position:absolute;bottom:-16px;inset-inline:18%;height:7px;border-radius:4px;background:linear-gradient(90deg,transparent 8%,var(--x) 8% 16%,transparent 16% 22%,var(--ink) 22% 34%,transparent 34% 70%,var(--o) 70% 77%,transparent 77%)}
+.board{direction:ltr;position:relative;width:min(100%,440px);aspect-ratio:1;margin-inline:auto}
+.grid,.win{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.grid path{fill:none;stroke:var(--line);stroke-width:6;stroke-linecap:round}
+.cells{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
+.cell{background:none;border:0;padding:13%;border-radius:16px;min-height:44px;color:inherit;cursor:default;-webkit-tap-highlight-color:transparent}
+.cell.can{cursor:pointer}
+.cell.can:hover{background:rgba(255,255,255,.06)}
+.cell:focus-visible{outline:3px dashed var(--x);outline-offset:-10px}
+.mk{width:100%;height:100%;display:block;overflow:visible}
+.mk path{fill:none;stroke-width:11;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0}
+.mk.x path{stroke:var(--x)}.mk.o path{stroke:var(--o)}
+.new path{animation:draw .3s ease-out both}.new path+path{animation-delay:.16s}
+.win path{fill:none;stroke:var(--ink);stroke-width:8;stroke-linecap:round;stroke-dasharray:100;animation:draw .45s .25s ease-out both}
+@keyframes draw{from{stroke-dashoffset:100}}
+.lobby{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(20px,4vw,48px);align-items:center}
+.form{display:grid;gap:12px}
+label{font-weight:800;font-size:17px}
+input{font:600 16px "Cairo",system-ui;color:#1b1b1b;background:#f8f5ec;border:2px solid transparent;border-radius:12px;height:50px;padding:0 14px;width:100%}
+input:focus{outline:none;border-color:var(--x)}
+#codeIn{text-transform:uppercase;letter-spacing:6px;text-align:center;font-weight:800}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.btn{font:800 17px "Cairo",system-ui;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 20px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:focus-visible{outline:3px solid var(--x);outline-offset:3px}
+.btn.primary{background:var(--x);border-color:var(--x);color:#2a2208}
+.btn.small{min-height:44px;padding:0 14px;font-size:15px}
+.btn[disabled]{opacity:.55;cursor:wait}
+.or{color:var(--dim);font-size:15px;margin-top:6px}
+.hint{color:var(--dim);font-size:15px;margin:4px 0 0}
+.roombar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:18px}
+.roombar .code{font:400 30px/1 "Lalezar",system-ui;letter-spacing:4px;color:var(--x)}
+.roombar .lbl{color:var(--dim)}
+.conn{font-size:13px;color:var(--dim);margin-inline-start:auto}
+.conn::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#e9a23b;margin-inline-end:6px;vertical-align:middle}
+.conn.ok::before{background:#7fe08a}
+.game{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(18px,4vw,44px);align-items:center}
+.status{font:400 clamp(26px,4vw,34px)/1.2 "Lalezar",system-ui;margin:0 0 16px;min-height:1.2em}
+.players{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch}
+.pl{display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:12px;border-radius:14px;border:2px dashed rgba(243,239,228,.25)}
+.pl.turn{border-style:solid;border-color:var(--ink);background:rgba(255,255,255,.06)}
+.pl .g{grid-row:1/3;width:40px;height:40px}
+.pl .nm{font-weight:800;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .st{font-size:13px;color:var(--dim)}
+.pl .st.on{color:#9ce8a4}
+.pl .sc{grid-column:1/3;font:400 36px/1 "Lalezar",system-ui;margin-top:8px;text-align:center}
+.dr{display:grid;place-content:center;text-align:center;padding:0 6px;color:var(--dim)}
+.dr strong{font:400 26px/1 "Lalezar",system-ui;color:var(--ink)}
+.dr small{font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.toast{position:fixed;inset-inline:16px;bottom:18px;margin-inline:auto;max-width:420px;background:#f8f5ec;color:#1b1b1b;font-weight:800;text-align:center;padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);transition:.2s;pointer-events:none}
+.toast.show{opacity:1;transform:none}
+footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
+[hidden]{display:none!important}
+@media(max-width:760px){.lobby,.game{grid-template-columns:minmax(0,1fr)}.status{text-align:center}}
+@media(max-width:380px){.pl{grid-template-columns:32px minmax(0,1fr)}.pl .g{width:32px;height:32px}.pl .sc{font-size:30px}}
+@media(prefers-reduced-motion:reduce){.new path,.win path{animation:none}.toast{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="chalk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter></defs></svg>
+
+<header class="band"><div class="wrap">
+  <h1>XO <span>لايف</span></h1>
+  <p class="sub">العب مع صاحبك من موبايلين، وكل حركة بتوصله في ساعتها.</p>
+</div></header>
+
+<main>
+  <section id="lobby" class="band"><div class="wrap lobby">
+    <div class="slate"><div class="board" id="demo"></div></div>
+    <div class="form">
+      <label for="name">اسمك</label>
+      <input id="name" maxlength="20" autocomplete="nickname" placeholder="مثلاً: عمر">
+      <button id="create" class="btn primary">اعمل أوضة جديدة</button>
+      <div class="or" id="orTxt">أو ادخل أوضة صاحبك بالكود</div>
+      <div class="row">
+        <input id="codeIn" maxlength="4" placeholder="الكود" dir="ltr" autocapitalize="characters" autocomplete="off" aria-label="كود الأوضة">
+        <button id="join" class="btn">ادخل</button>
+      </div>
+      <p class="hint">اعمل أوضة وابعت اللينك لصاحبك على واتساب. أول واحد يفتحه بيلعب معاك، واللي بعده بيتفرج.</p>
+    </div>
+  </div></section>
+
+  <section id="room" class="band" hidden><div class="wrap">
+    <div class="roombar">
+      <span class="lbl">كود الأوضة</span><b class="code" id="codeOut" dir="ltr"></b>
+      <button id="copy" class="btn small">انسخ اللينك</button>
+      <a id="wa" class="btn small" target="_blank" rel="noopener">ابعته واتساب</a>
+      <small id="conn" class="conn">بيتصل…</small>
+    </div>
+    <div class="game">
+      <div class="slate"><div class="board" id="board"></div></div>
+      <div>
+        <p id="status" class="status" aria-live="polite"></p>
+        <div class="players">
+          <div class="pl" id="plX"><span class="g" id="gX"></span><span class="nm" id="nmX"></span><span class="st" id="stX"></span><strong class="sc" id="scX">0</strong></div>
+          <div class="dr"><small>تعادل</small><strong id="draws">0</strong></div>
+          <div class="pl" id="plO"><span class="g" id="gO"></span><span class="nm" id="nmO"></span><span class="st" id="stO"></span><strong class="sc" id="scO">0</strong></div>
+        </div>
+        <div class="actions">
+          <button id="again" class="btn primary" hidden>دور كمان</button>
+          <button id="leave" class="btn">خروج</button>
+        </div>
+      </div>
+    </div>
+  </div></section>
+</main>
+
+<footer>الأوض اللي محدش لعب فيها أسبوع بتتمسح لوحدها.</footer>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script>
+{
+  const SB_URL = 'https://espyysfjxypmrqfusnth.supabase.co';
+  const SB_KEY = 'sb_publishable_5TFnC3FYIjl-I_GD-EI6BA_N3wpuVmb';
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  const rand = () => Math.random().toString(36).slice(2);
+  let token = store.get('xo_token');
+  if (!token || token.length < 16) {
+    token = ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() : rand() + rand()) + '-' + rand();
+    store.set('xo_token', token);
+  }
+
+  const GRID = '<svg class="grid" viewBox="0 0 300 300" aria-hidden="true"><g filter="url(#chalk)"><path d="M100 10C97 90 103 200 99 290"/><path d="M200 12C203 95 197 205 201 288"/><path d="M10 101C95 97 205 104 290 99"/><path d="M12 200C95 204 205 196 288 201"/></g></svg>';
+  const MARK = {
+    X: '<svg viewBox="0 0 100 100" class="mk x" aria-hidden="true"><g filter="url(#chalk)"><path pathLength="100" d="M25 23C40 40 60 60 77 79"/><path pathLength="100" d="M76 24C58 42 42 58 23 77"/></g></svg>',
+    O: '<svg viewBox="0 0 100 100" class="mk o" aria-hidden="true"><g filter="url(#chalk)"><path pathLength="100" d="M52 18C73 19 84 35 83 52C82 71 67 84 48 82C29 80 17 66 18 48C20 30 34 18 55 20"/></g></svg>'
+  };
+  const center = i => [(i % 3) * 100 + 50, Math.floor(i / 3) * 100 + 50];
+  const winPath = line => {
+    const [ax, ay] = center(+line[0]), [cx, cy] = center(+line[2]);
+    const dx = cx - ax, dy = cy - ay;
+    return 'M' + (ax - dx * .2) + ' ' + (ay - dy * .2) + 'L' + (cx + dx * .2) + ' ' + (cy + dy * .2);
+  };
+
+  const ERR = {
+    room_not_found: 'الأوضة دي مش موجودة، اتأكد من الكود',
+    name_required: 'اكتب اسمك الأول',
+    not_your_turn: 'استنى دورك',
+    cell_taken: 'المربع ده مليان',
+    waiting_for_opponent: 'لسه صاحبك مدخلش',
+    game_over: 'الدور خلص، دوس دور كمان',
+    not_a_player: 'أنت بتتفرج بس',
+    game_not_over: 'الدور لسه مخلصش'
+  };
+  const errText = e => {
+    const m = (e && e.message) || '';
+    for (const k in ERR) if (m.includes(k)) return ERR[k];
+    return 'حصلت مشكلة في الاتصال، جرّب تاني';
+  };
+  let toastT;
+  const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); };
+
+  // demo board in the lobby
+  $('demo').innerHTML = GRID + '<div class="cells">' + 'X.O.X.O.X'.split('').map(c => '<span class="cell">' + (MARK[c] ? MARK[c].replace('class="mk', 'class="new mk') : '') + '</span>').join('') + '</div><svg class="win" viewBox="0 0 300 300" aria-hidden="true"><path pathLength="100" d="' + winPath('048') + '"/></svg>';
+  $('gX').innerHTML = MARK.X; $('gO').innerHTML = MARK.O;
+
+  // live board
+  const boardEl = $('board');
+  boardEl.innerHTML = GRID + '<div class="cells" id="cells">' + Array.from({ length: 9 }, (_, i) => '<button class="cell" data-i="' + i + '" data-v="."></button>').join('') + '</div><svg class="win" viewBox="0 0 300 300" aria-hidden="true"><path id="winp" pathLength="100"/></svg>';
+  const cells = Array.from(boardEl.querySelectorAll('.cell'));
+
+  const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }) : null;
+  let room = null, me = null, code = null, chan = null, rtOk = false, online = { X: false, O: false }, lastRound = 0, lastWin = '';
+
+  const nameIn = $('name');
+  nameIn.value = store.get('xo_name') || '';
+  nameIn.addEventListener('input', () => store.set('xo_name', nameIn.value.trim()));
+
+  const busy = (btn, on) => { btn.disabled = on; };
+  async function rpc(fn, args) {
+    if (!sb) throw new Error('offline');
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) throw error;
+    return data;
+  }
+  async function fetchRoom() {
+    if (!code) return;
+    const { data, error } = await sb.from('xo_rooms').select('*').eq('code', code).maybeSingle();
+    if (error) throw error;
+    if (!data) { toast(ERR.room_not_found); leave(); return; }
+    render(data);
+  }
+
+  function renderPlayers() {
+    if (!room) return;
+    for (const m of ['X', 'O']) {
+      const n = room[m === 'X' ? 'x_name' : 'o_name'];
+      $('nm' + m).textContent = n || 'مستني حد يدخل…';
+      const st = $('st' + m);
+      const mine = me === m;
+      st.textContent = !n ? 'الكرسي فاضي' : (mine ? 'ده أنت' : (online[m] ? 'موجود دلوقتي' : 'مش فاتح دلوقتي'));
+      st.classList.toggle('on', !!n && (mine || online[m]));
+      $('sc' + m).textContent = room[m === 'X' ? 'x_score' : 'o_score'];
+      $('pl' + m).classList.toggle('turn', !room.winner && !!room.o_name && room.turn === m);
+    }
+    $('draws').textContent = room.draws;
+  }
+
+  function render(r) {
+    const newRound = r.round !== lastRound;
+    room = r;
+    const can = me === r.turn && !r.winner && !!r.o_name;
+    cells.forEach((c, i) => {
+      const v = r.board[i];
+      if (c.dataset.v !== v) {
+        c.innerHTML = MARK[v] ? (newRound && lastRound ? MARK[v] : MARK[v].replace('class="mk', 'class="new mk')) : '';
+        c.dataset.v = v;
+      }
+      const open = can && v === '.';
+      c.classList.toggle('can', open);
+      c.setAttribute('aria-label', 'مربع ' + (i + 1) + (v === '.' ? ' فاضي' : ' فيه ' + v));
+    });
+    lastRound = r.round;
+    const wp = $('winp');
+    const wl = r.win_line || '';
+    if (wl !== lastWin) {
+      wp.setAttribute('d', wl ? winPath(wl) : '');
+      wp.style.animation = 'none'; void wp.getBoundingClientRect(); wp.style.animation = '';
+      lastWin = wl;
+    }
+
+    const nameOf = m => r[m === 'X' ? 'x_name' : 'o_name'] || '';
+    let s;
+    if (!r.o_name) s = me === 'X' ? 'ابعت اللينك لصاحبك وهيبدأ اللعب أول ما يدخل' : 'مستنيين اللاعب التاني';
+    else if (r.winner === 'D') s = 'تعادل! محدش كسب';
+    else if (r.winner) s = r.winner === me ? 'كسبت الدور ده!' : nameOf(r.winner) + ' كسب الدور ده';
+    else if (r.turn === me) s = 'دورك، العب';
+    else s = 'دور ' + nameOf(r.turn);
+    if (me === 'S') s = 'بتتفرج · ' + s;
+    $('status').textContent = s;
+    $('again').hidden = !(r.winner && (me === 'X' || me === 'O'));
+    renderPlayers();
+  }
+
+  function subscribe() {
+    if (chan) sb.removeChannel(chan);
+    rtOk = false; setConn();
+    chan = sb.channel('xo-' + code, { config: { presence: { key: token.slice(0, 12) } } });
+    chan.on('postgres_changes', { event: '*', schema: 'public', table: 'xo_rooms', filter: 'code=eq.' + code }, p => { if (p.new && p.new.code === code) render(p.new); })
+      .on('presence', { event: 'sync' }, () => {
+        const st = chan.presenceState();
+        online = { X: false, O: false };
+        Object.values(st).forEach(list => list.forEach(x => { if (x.mark === 'X' || x.mark === 'O') online[x.mark] = true; }));
+        renderPlayers();
+      })
+      .subscribe(status => {
+        rtOk = status === 'SUBSCRIBED';
+        setConn();
+        if (rtOk) { chan.track({ mark: me }).catch(() => {}); fetchRoom().catch(() => {}); }
+      });
+  }
+  const setConn = () => { const c = $('conn'); c.classList.toggle('ok', rtOk); c.textContent = rtOk ? 'متصل live' : 'بيتصل…'; };
+
+  function shareLink() { return location.origin + location.pathname + '#' + code; }
+  function enterRoom(c, m) {
+    code = c; me = m; lastRound = 0; lastWin = ''; online = { X: false, O: false };
+    cells.forEach(x => { x.innerHTML = ''; x.dataset.v = '.'; });
+    $('winp').setAttribute('d', '');
+    if (location.hash !== '#' + c) history.replaceState(null, '', '#' + c);
+    $('codeOut').textContent = c;
+    $('wa').href = 'https://wa.me/?text=' + encodeURIComponent('تعالى نلعب XO 👇\n' + shareLink());
+    $('lobby').hidden = true; $('room').hidden = false;
+    if (m === 'S') toast('الأوضة فيها اتنين، هتتفرج عليهم');
+    subscribe();
+    fetchRoom().catch(e => toast(errText(e)));
+    window.scrollTo(0, 0);
+  }
+  function leave() {
+    if (chan) { sb.removeChannel(chan); chan = null; }
+    code = null; me = null; room = null; rtOk = false;
+    history.replaceState(null, '', location.pathname);
+    $('room').hidden = true; $('lobby').hidden = false;
+    $('orTxt').textContent = 'أو ادخل أوضة صاحبك بالكود';
+  }
+
+  async function join(c) {
+    c = (c || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(c)) { toast('الكود 4 حروف أو أرقام'); return; }
+    const btn = $('join'); busy(btn, true);
+    try {
+      const m = await rpc('xo_join', { p_code: c, p_name: nameIn.value.trim(), p_token: token });
+      enterRoom(c, m);
+    } catch (e) { toast(errText(e)); if (errText(e) === ERR.name_required) nameIn.focus(); }
+    busy(btn, false);
+  }
+
+  $('create').addEventListener('click', async () => {
+    const n = nameIn.value.trim();
+    if (!n) { toast(ERR.name_required); nameIn.focus(); return; }
+    const btn = $('create'); busy(btn, true);
+    try { enterRoom(await rpc('xo_create', { p_name: n, p_token: token }), 'X'); }
+    catch (e) { toast(errText(e)); }
+    busy(btn, false);
+  });
+  $('join').addEventListener('click', () => join($('codeIn').value));
+  $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') join($('codeIn').value); });
+  $('leave').addEventListener('click', leave);
+  $('again').addEventListener('click', async () => {
+    const btn = $('again'); busy(btn, true);
+    try { await rpc('xo_rematch', { p_code: code, p_token: token }); await fetchRoom(); }
+    catch (e) { toast(errText(e)); fetchRoom().catch(() => {}); }
+    busy(btn, false);
+  });
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(shareLink()); toast('اتنسخ اللينك'); }
+    catch (e) { toast(shareLink()); }
+  });
+
+  $('cells').addEventListener('click', async e => {
+    const c = e.target.closest('.cell');
+    if (!c || !room) return;
+    const i = +c.dataset.i;
+    if (me === 'S') { toast(ERR.not_a_player); return; }
+    if (!room.o_name) { toast(ERR.waiting_for_opponent); return; }
+    if (room.winner) { toast(ERR.game_over); return; }
+    if (room.turn !== me) { toast(ERR.not_your_turn); return; }
+    if (c.dataset.v !== '.') { toast(ERR.cell_taken); return; }
+    c.innerHTML = MARK[me].replace('class="mk', 'class="new mk');
+    c.dataset.v = me;
+    cells.forEach(x => x.classList.remove('can'));
+    try { await rpc('xo_move', { p_code: code, p_token: token, p_cell: i }); }
+    catch (err) { toast(errText(err)); }
+    fetchRoom().catch(() => {});
+  });
+
+  setInterval(() => { if (code && !rtOk && !document.hidden) fetchRoom().catch(() => {}); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && code) fetchRoom().catch(() => {}); });
+
+  function fromHash() {
+    const h = location.hash.slice(1).toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(h) || h === code) return;
+    $('codeIn').value = h;
+    if (nameIn.value.trim()) join(h);
+    else { $('orTxt').textContent = 'صاحبك عازمك على أوضة ' + h + '، اكتب اسمك ودوس ادخل'; nameIn.focus(); }
+  }
+  window.addEventListener('hashchange', fromHash);
+  if (!sb) toast('مش قادر أوصل للسيرفر، اتأكد من النت وجرّب تاني');
+  else fromHash();
+}
+</script>
+</body>
+</html>
