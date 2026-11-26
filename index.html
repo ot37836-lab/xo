@@ -78,6 +78,23 @@ input:focus{outline:none;border-color:var(--x)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 .toast{position:fixed;inset-inline:16px;bottom:18px;margin-inline:auto;max-width:420px;background:#f8f5ec;color:#1b1b1b;font-weight:800;text-align:center;padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:none}
+.voice{display:flex;align-items:center;gap:14px;margin-top:16px;padding:12px 14px;border-radius:14px;border:2px dashed rgba(243,239,228,.25)}
+.voice.live{border-style:solid;border-color:var(--x)}
+.voice.bad{border-color:var(--o)}
+.mic{position:relative;flex:none;width:58px;height:58px;border-radius:50%;border:2px solid var(--ink);background:transparent;color:var(--ink);display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mic svg{width:26px;height:26px}
+.mic:focus-visible{outline:3px solid var(--x);outline-offset:3px}
+.mic.on{background:var(--x);border-color:var(--x);color:#2a2208}
+.mic.muted{border-color:var(--o);color:var(--o)}
+.mic.muted .slash{display:block}
+.mic .slash{display:none}
+.mic::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:3px solid var(--x);opacity:0;transform:scale(calc(1 + var(--lvl,0) * .35));transition:opacity .15s}
+.mic.on.talk::after{opacity:.85}
+.vt{display:grid;gap:2px;min-width:0}
+.vt b{font-size:16px}
+.vt small{color:var(--dim);font-size:13px;line-height:1.45}
+.voice .end{margin-inline-start:auto;flex:none}
+.pl.talk{box-shadow:0 0 0 3px var(--x)}
 footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
 [hidden]{display:none!important}
 @media(max-width:760px){.lobby,.game{grid-template-columns:minmax(0,1fr)}.status{text-align:center}}
@@ -125,6 +142,12 @@ footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
           <div class="dr"><small>تعادل</small><strong id="draws">0</strong></div>
           <div class="pl" id="plO"><span class="g" id="gO"></span><span class="nm" id="nmO"></span><span class="st" id="stO"></span><strong class="sc" id="scO">0</strong></div>
         </div>
+        <div class="voice" id="voice" hidden>
+          <button id="mic" class="mic" aria-label="افتح المايك"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/><path class="slash" d="M4 4l16 16"/></svg></button>
+          <div class="vt"><b id="vTitle">اتكلم مع صاحبك</b><small id="vSub">دوس على المايك، ولما صاحبك يفتح المايك بتاعه هتسمعوا بعض</small></div>
+          <button id="vEnd" class="btn small end" hidden>قفل الصوت</button>
+        </div>
+        <audio id="rAudio" autoplay playsinline></audio>
         <div class="actions">
           <button id="again" class="btn primary" hidden>دور كمان</button>
           <button id="leave" class="btn">خروج</button>
@@ -195,6 +218,10 @@ footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
 
   const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }) : null;
   let room = null, me = null, code = null, chan = null, rtOk = false, online = { X: false, O: false }, lastRound = 0, lastWin = '';
+  // voice call state
+  const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }];
+  let lstream = null, pc = null, vState = 'off', muted = false, peerVoice = false, pending = [], callId = 0, failT = null, retried = false;
+  let actx = null, meterRaf = 0, lastStat = 0, remoteStatLvl = 0, localAn = null, remoteAn = null, remoteTalk = false;
 
   const nameIn = $('name');
   nameIn.value = store.get('xo_name') || '';
@@ -226,6 +253,7 @@ footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
       st.classList.toggle('on', !!n && (mine || online[m]));
       $('sc' + m).textContent = room[m === 'X' ? 'x_score' : 'o_score'];
       $('pl' + m).classList.toggle('turn', !room.winner && !!room.o_name && room.turn === m);
+      $('pl' + m).classList.toggle('talk', m !== me && (me === 'X' || me === 'O') && remoteTalk);
     }
     $('draws').textContent = room.draws;
   }
@@ -264,6 +292,7 @@ footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
     $('status').textContent = s;
     $('again').hidden = !(r.winner && (me === 'X' || me === 'O'));
     renderPlayers();
+    renderVoice();
   }
 
   function subscribe() {
@@ -274,19 +303,29 @@ footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
       .on('presence', { event: 'sync' }, () => {
         const st = chan.presenceState();
         online = { X: false, O: false };
-        Object.values(st).forEach(list => list.forEach(x => { if (x.mark === 'X' || x.mark === 'O') online[x.mark] = true; }));
+        let pv = false;
+        Object.values(st).forEach(list => list.forEach(x => {
+          if (x.mark === 'X' || x.mark === 'O') online[x.mark] = true;
+          if (x.mark === peerMark() && x.voice) pv = true;
+        }));
+        if (pv !== peerVoice) { peerVoice = pv; if (pv) maybeCall(); }
         renderPlayers();
+        renderVoice();
       })
+      .on('broadcast', { event: 'rtc' }, onRtc)
       .subscribe(status => {
         rtOk = status === 'SUBSCRIBED';
         setConn();
-        if (rtOk) { chan.track({ mark: me }).catch(() => {}); fetchRoom().catch(() => {}); }
+        if (rtOk) { trackPresence(); fetchRoom().catch(() => {}); }
       });
   }
+  const trackPresence = () => { if (chan && rtOk) { try { const p = chan.track({ mark: me, voice: !!lstream }); if (p && p.catch) p.catch(() => {}); } catch (e) {} } };
   const setConn = () => { const c = $('conn'); c.classList.toggle('ok', rtOk); c.textContent = rtOk ? 'متصل live' : 'بيتصل…'; };
 
   function shareLink() { return location.origin + location.pathname + '#' + code; }
   function enterRoom(c, m) {
+    if (lstream) endVoice(true);
+    peerVoice = false;
     code = c; me = m; lastRound = 0; lastWin = ''; online = { X: false, O: false };
     cells.forEach(x => { x.innerHTML = ''; x.dataset.v = '.'; });
     $('winp').setAttribute('d', '');
@@ -300,12 +339,243 @@ footer{color:var(--dim);font-size:13px;text-align:center;padding:24px 16px 40px}
     window.scrollTo(0, 0);
   }
   function leave() {
+    if (lstream) endVoice(true);
+    peerVoice = false;
     if (chan) { sb.removeChannel(chan); chan = null; }
     code = null; me = null; room = null; rtOk = false;
     history.replaceState(null, '', location.pathname);
     $('room').hidden = true; $('lobby').hidden = false;
     $('orTxt').textContent = 'أو ادخل أوضة صاحبك بالكود';
   }
+
+  // ---------- voice call (WebRTC, signaling over the room channel) ----------
+  const peerMark = () => (me === 'X' ? 'O' : 'X');
+  function vSend(type, data) {
+    if (!chan) return;
+    try { const p = chan.send({ type: 'broadcast', event: 'rtc', payload: { type, data, from: me, callId } }); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+  function ensureCtx() {
+    try {
+      if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); }
+      if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+    } catch (e) { actx = null; }
+  }
+  function makeAnalyser(stream) {
+    if (!actx) return null;
+    try { const src = actx.createMediaStreamSource(stream); const an = actx.createAnalyser(); an.fftSize = 512; src.connect(an); return { an, buf: new Uint8Array(an.fftSize) }; }
+    catch (e) { return null; }
+  }
+  function level(a) {
+    if (!a) return 0;
+    a.an.getByteTimeDomainData(a.buf);
+    let s = 0;
+    for (let i = 0; i < a.buf.length; i++) { const d = (a.buf[i] - 128) / 128; s += d * d; }
+    return Math.sqrt(s / a.buf.length);
+  }
+  function meterLoop() {
+    meterRaf = requestAnimationFrame(meterLoop);
+    const l = level(localAn), mic = $('mic');
+    let r = level(remoteAn) > 0.04 || remoteStatLvl > 0.03 ? 1 : 0;
+    if (pc && vState === 'live') {
+      const now = performance.now();
+      if (now - lastStat > 250) {
+        lastStat = now;
+        const p = pc;
+        p.getStats().then(st => {
+          let lv = 0;
+          st.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'audio' && typeof x.audioLevel === 'number') lv = x.audioLevel; });
+          remoteStatLvl = pc === p ? lv : 0;
+        }).catch(() => {});
+      }
+      if (!r) {
+        try {
+          const rc = pc.getReceivers().find(x => x.track && x.track.kind === 'audio');
+          const ss = rc && rc.getSynchronizationSources ? rc.getSynchronizationSources() : [];
+          if (ss.length && (ss[0].audioLevel || 0) > 0.02) r = 1;
+        } catch (e) {}
+      }
+    } else remoteStatLvl = 0;
+    mic.style.setProperty('--lvl', Math.min(1, l * 6).toFixed(2));
+    mic.classList.toggle('talk', l > 0.04 && !muted);
+    const rt = r === 1;
+    if (rt !== remoteTalk) { remoteTalk = rt; renderPlayers(); }
+  }
+  const pcAlive = () => pc && pc.signalingState !== 'closed' && !['failed', 'closed'].includes(pc.connectionState || pc.iceConnectionState);
+  function closePc() {
+    if (pc) { const p = pc; pc = null; try { p.close(); } catch (e) {} }
+    clearTimeout(failT);
+    $('rAudio').srcObject = null;
+    remoteAn = null;
+    if (remoteTalk) { remoteTalk = false; renderPlayers(); }
+  }
+  function setConnState(s) {
+    if (s === 'connected') { vState = 'live'; clearTimeout(failT); retried = false; }
+    else if (s === 'failed') {
+      vState = 'failed';
+      if (me === 'X' && !retried) { retried = true; call(); return; }
+    } else if (s === 'disconnected' && vState === 'live') vState = 'connecting';
+    renderVoice();
+  }
+  function newPc() {
+    closePc();
+    const p = new RTCPeerConnection({ iceServers: ICE });
+    pc = p;
+    lstream.getTracks().forEach(t => p.addTrack(t, lstream));
+    p.ontrack = e => {
+      if (pc !== p) return;
+      const a = $('rAudio');
+      const s = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
+      if (a.srcObject !== s) a.srcObject = s;
+      const pp = a.play(); if (pp && pp.catch) pp.catch(() => {});
+      remoteAn = makeAnalyser(s);
+    };
+    p.onicecandidate = e => { if (pc === p && e.candidate) vSend('ice', e.candidate.toJSON ? e.candidate.toJSON() : e.candidate); };
+    p.onconnectionstatechange = () => { if (pc === p) setConnState(p.connectionState); };
+    p.oniceconnectionstatechange = () => {
+      if (pc !== p || p.connectionState) return;
+      const s = p.iceConnectionState; setConnState(s === 'completed' ? 'connected' : s);
+    };
+    vState = 'connecting';
+    clearTimeout(failT);
+    failT = setTimeout(() => { if (pc === p && vState === 'connecting') setConnState('failed'); }, 25000);
+    renderVoice();
+    return p;
+  }
+  async function flushIce() {
+    const list = pending.filter(x => x.callId === callId);
+    pending = [];
+    for (const x of list) { if (pc) await pc.addIceCandidate(x.c).catch(() => {}); }
+  }
+  async function call() {
+    if (me !== 'X' || !lstream) return;
+    callId = Date.now();
+    const p = newPc();
+    try {
+      const o = await p.createOffer();
+      if (pc !== p) return;
+      await p.setLocalDescription(o);
+      vSend('offer', { type: p.localDescription.type, sdp: p.localDescription.sdp });
+    } catch (e) { if (pc === p) { vState = 'failed'; renderVoice(); } }
+  }
+  function maybeCall() {
+    if (me !== 'X' || !lstream || !peerVoice || pcAlive()) return;
+    call();
+  }
+  async function onRtc(msg) {
+    const m = msg && msg.payload;
+    if (!m || (me !== 'X' && me !== 'O') || m.from !== peerMark()) return;
+    try {
+      if (m.type === 'ready') {
+        peerVoice = true; renderVoice();
+        if (!lstream) return;
+        if (me === 'O') { if (!m.data || !m.data.reply) vSend('ready', { reply: true }); }
+        else if (m.data && m.data.reply) maybeCall();
+        else call();
+      } else if (m.type === 'offer') {
+        if (me !== 'O' || !lstream) return;
+        callId = m.callId;
+        const p = newPc();
+        pending = pending.filter(x => x.callId === callId);
+        await p.setRemoteDescription(m.data);
+        const a = await p.createAnswer();
+        if (pc !== p) return;
+        await p.setLocalDescription(a);
+        vSend('answer', { type: p.localDescription.type, sdp: p.localDescription.sdp });
+        await flushIce();
+      } else if (m.type === 'answer') {
+        if (me !== 'X' || !pc || m.callId !== callId || pc.signalingState !== 'have-local-offer') return;
+        await pc.setRemoteDescription(m.data);
+        await flushIce();
+      } else if (m.type === 'ice') {
+        if (pc && pc.remoteDescription && m.callId === callId) await pc.addIceCandidate(m.data).catch(() => {});
+        else { pending.push({ callId: m.callId, c: m.data }); if (pending.length > 120) pending.shift(); }
+      } else if (m.type === 'hangup') {
+        peerVoice = false;
+        closePc();
+        if (lstream) { vState = 'waiting'; toast('صاحبك قفل المايك'); }
+        renderVoice();
+      }
+    } catch (e) { console.log('voice:', e && e.message); }
+  }
+  async function micClick() {
+    if (me !== 'X' && me !== 'O') return;
+    ensureCtx();
+    if (lstream && vState === 'failed') {
+      retried = false; vState = 'connecting'; renderVoice();
+      if (me === 'X') call(); else vSend('ready', { reply: false });
+      return;
+    }
+    if (lstream) {
+      muted = !muted;
+      lstream.getAudioTracks().forEach(t => { t.enabled = !muted; });
+      renderVoice();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
+      toast('المتصفح ده مش بيدعم المايك، افتح اللينك في Safari أو Chrome'); return;
+    }
+    const btn = $('mic'); btn.disabled = true;
+    try {
+      lstream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    } catch (e) {
+      btn.disabled = false;
+      toast(e && e.name === 'NotAllowedError' ? 'لازم تسمح للمتصفح يستخدم المايك' : 'مش قادر أفتح المايك، جرّب Safari أو Chrome');
+      return;
+    }
+    btn.disabled = false;
+    if (!code) { lstream.getTracks().forEach(t => t.stop()); lstream = null; return; }
+    localAn = makeAnalyser(lstream);
+    cancelAnimationFrame(meterRaf); meterLoop();
+    muted = false; vState = 'waiting';
+    trackPresence();
+    vSend('ready', { reply: false });
+    renderVoice();
+    maybeCall();
+  }
+  function endVoice(notify) {
+    if (notify) vSend('hangup', {});
+    closePc();
+    if (lstream) { lstream.getTracks().forEach(t => t.stop()); lstream = null; }
+    cancelAnimationFrame(meterRaf);
+    localAn = null;
+    const mic = $('mic'); mic.style.removeProperty('--lvl'); mic.classList.remove('talk');
+    vState = 'off'; muted = false;
+    trackPresence();
+    renderVoice();
+  }
+  function renderVoice() {
+    const v = $('voice'), player = me === 'X' || me === 'O';
+    v.hidden = !player;
+    if (!player) return;
+    const mic = $('mic');
+    mic.classList.toggle('on', !!lstream && !muted);
+    mic.classList.toggle('muted', !!lstream && muted);
+    v.classList.toggle('live', vState === 'live');
+    v.classList.toggle('bad', vState === 'failed');
+    $('vEnd').hidden = !lstream;
+    const pn = (room && room[peerMark() === 'X' ? 'x_name' : 'o_name']) || 'صاحبك';
+    let a, b, lbl = muted ? 'افتح المايك' : 'اقفل المايك مؤقتاً';
+    if (!lstream) {
+      a = 'اتكلم مع ' + pn;
+      b = peerVoice ? pn + ' فاتح المايك، دوس على المايك وادخل معاه' : (room && room.o_name ? 'دوس على المايك، ولما ' + pn + ' يفتح المايك بتاعه هتسمعوا بعض' : 'افتح المايك، وأول ما صاحبك يدخل ويفتح المايك هتسمعوا بعض');
+      lbl = 'افتح المايك';
+    } else if (vState === 'live') {
+      a = muted ? 'المايك مقفول عندك' : 'بتكلموا بعض دلوقتي';
+      b = muted ? 'دوس على المايك عشان ' + pn + ' يسمعك تاني' : 'دوس على المايك لو عايز تقفله شوية';
+    } else if (vState === 'connecting') {
+      a = 'بيوصّل الصوت…'; b = 'ثواني والصوت يشتغل';
+    } else if (vState === 'failed') {
+      a = 'الصوت موصلش'; b = 'الشبكة مش سامحة بالاتصال. دوس على المايك تحاول تاني، أو جرّبوا واي فاي'; lbl = 'حاول تاني';
+    } else {
+      a = 'المايك بتاعك مفتوح'; b = 'مستني ' + pn + ' يفتح المايك بتاعه';
+    }
+    if (muted && vState !== 'live') a += ' (مقفول)';
+    $('vTitle').textContent = a; $('vSub').textContent = b;
+    mic.setAttribute('aria-label', lbl);
+  }
+  $('mic').addEventListener('click', micClick);
+  $('vEnd').addEventListener('click', () => endVoice(true));
+  window.addEventListener('pagehide', () => { if (lstream) vSend('hangup', {}); });
 
   async function join(c) {
     c = (c || '').trim().toUpperCase();
