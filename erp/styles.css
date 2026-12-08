@@ -191,3 +191,33 @@ ui5-card.attn{outline:2px solid var(--sapCriticalElementColor,#e76500);border-ra
 }
 
 ui5-shellbar-branding img{width:2rem;height:2rem}
+
+/* ===== AI reports ===== */
+.sect-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.aitile .ti{color:#6d3ae0}
+.aitile{background:linear-gradient(160deg,#fff 55%,#f3eeff)}
+.ai,.ai-busy{width:min(860px,86vw);box-sizing:border-box}
+.ai{display:flex;flex-direction:column;gap:.9rem;padding:.25rem .25rem 1rem}
+.ai-src{display:flex;align-items:center;gap:.55rem;padding:.6rem .9rem;border-radius:.75rem;background:linear-gradient(90deg,#efe9ff,#e6f1ff);color:#2f2470;font-size:.8125rem;line-height:1.35}
+.ai-src ui5-icon{color:#6d3ae0;width:1.15rem;height:1.15rem;flex:none}
+.ai-src.rules{background:var(--sapInformationBackgroundColor,#f5faff);color:var(--sapTextColor)}
+.ai-src.rules ui5-icon{color:var(--sapInformativeElementColor,#0070f2)}
+.ai-h{font-family:var(--sapFontBoldFamily,"72-Bold",Arial);font-size:1.35rem;line-height:1.3;color:var(--sapTitleColor,#1d2d3e)}
+.ai-sum{margin:0;font-size:.95rem;line-height:1.55;color:var(--sapTextColor)}
+.kpis.ai-k{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ai-sec{display:flex;align-items:center;gap:.45rem;font-family:var(--sapFontBoldFamily,"72-Bold",Arial);font-size:1rem;margin-top:.2rem;color:var(--sapTitleColor,#1d2d3e)}
+.ai-sec ui5-icon{width:1.05rem;height:1.05rem;color:#6d3ae0}
+.ai-ul{margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:.3rem;line-height:1.45}
+.ai-risks{display:flex;flex-direction:column;gap:.5rem}
+.ai-risk{display:flex;gap:.65rem;align-items:flex-start;padding:.6rem .8rem;border-radius:.6rem;background:var(--sapNeutralBackground,#f5f6f7);border-left:3px solid #8396a8;line-height:1.4}
+.ai-risk.High{border-left-color:var(--sapNegativeColor,#aa0808);background:#fff5f5}
+.ai-risk.Medium{border-left-color:var(--sapCriticalColor,#e76500);background:#fff9f2}
+.ai-risk.Low{border-left-color:var(--sapInformativeColor,#0070f2)}
+.ai-risk ui5-tag{flex:none}
+.ai-out{display:flex;gap:.55rem;align-items:flex-start;padding:.7rem .9rem;border-radius:.75rem;background:#f4f0ff;line-height:1.45}
+.ai-out ui5-icon{color:#6d3ae0;flex:none;margin-top:.1rem}
+.ai-foot{font-size:.75rem;color:var(--sapContent_LabelColor)}
+.ai-busy{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:3rem 1rem;text-align:center;min-height:14rem}
+.ai-bt{display:flex;align-items:center;gap:.5rem;font-family:var(--sapFontBoldFamily,"72-Bold",Arial);font-size:1.05rem}
+.ai-bt ui5-icon{color:#6d3ae0}
+@media (max-width:760px){.ai,.ai-busy{width:100%}.kpis.ai-k{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-h{font-size:1.15rem}}
